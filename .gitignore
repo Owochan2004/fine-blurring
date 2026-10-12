@@ -1,0 +1,62 @@
+# Entornos virtuales de Python
+venv/
+env/
+ENV/
+.venv/
+
+# Bytecode y caches de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+
+# Pesos y modelos de IA (evita subir archivos pesados de cientos de MB)
+*.pt
+*.onnx
+*.engine
+*.bin
+weights/
+runs/
+models/
+
+# Dataset y datos de entrenamiento
+datasets/
+data/
+*.mp4
+*.avi
+*.mkv
+*.jpg
+*.jpeg
+*.png
+
+# Archivos de entorno y credenciales
+.env
+.env.local
+*.env
+
+# Bases de datos y almacenamiento local
+*.sqlite3
+*.db
+dump.rdb
+
+# Logs y telemetría local
+*.log
+logs/
+
+# IDEs y editores
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Frontend (Node / Vite / React)
+node_modules/
+dist/
+build/
+.npm/

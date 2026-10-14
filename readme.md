@@ -8,7 +8,7 @@ Sistema de software desacoplado para mitigar la fuga de privacidad visual en flu
 
 Este proyecto forma parte de la tesis de pregrado en la **Escuela Profesional de Ingeniería de Software de la Facultad de Ingeniería de Sistemas e Informática (FISI) - Universidad Nacional Mayor de San Marcos (UNMSM)**.
 
-El sistema opera bajo una arquitectura de **Proxy Inverso / Gateway Interceptor de Video** desplegado en un nodo local (*On-Premises / Fog Computing Node*)[cite: 499]. Intercepta flujos de video RTSP continuos, aísla fotogramas en memoria volátil efímera (cero persistencia en disco), aplica segmentación de instancias con **YOLOv8** para identificar entidades semánticas sensibles (pantallas, documentos, credenciales y personas) y ejecuta enmascaramiento dinámico selectivo antes de retransmitir el flujo sanitizado hacia motores de analítica comercial y clientes VMS de terceros[cite: 492, 494, 510].
+El sistema opera bajo una arquitectura de **Proxy Inverso / Gateway Interceptor de Video** desplegado en un nodo local (*On-Premises / Fog Computing Node*)[cite: 499]. Intercepta flujos de video RTSP continuos, aísla fotogramas en memoria volátil efímera (cero persistencia en disco), aplica segmentación de instancias con **YOLOv8** para identificar entidades semánticas sensibles (pantallas, documentos, credenciales y personas) y ejecuta enmascaramiento dinámico selectivo antes de retransmitir el flujo sanitizado hacia motores de analítica comercial y clientes VMS de terceros.
 
 ---
 

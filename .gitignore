@@ -20,6 +20,16 @@ weights/
 runs/
 models/
 
+# Binarios externos portables (MediaMTX, FFmpeg, Redis)
+bin/*.exe
+bin/redis/
+*.exe
+
+# Certificados autogenerados por MediaMTX / TLS
+*.key
+*.crt
+*.pem
+
 # Dataset y datos de entrenamiento
 datasets/
 data/
@@ -35,7 +45,7 @@ data/
 .env.local
 *.env
 
-# Bases de datos y almacenamiento local
+# Bases de datos y almacenamiento local (RNF-04: cero persistencia)
 *.sqlite3
 *.db
 dump.rdb

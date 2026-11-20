@@ -3,9 +3,13 @@ import cv2
 import numpy as np
 
 def apply_blur(roi: np.ndarray, kernel_size: int = 31) -> np.ndarray:
-    if kernel_size % 2 == 0:
-        kernel_size += 1
-    return cv2.GaussianBlur(roi, (kernel_size, kernel_size), 0)
+    h, w = roi.shape[:2]
+    if h < 16 or w < 16:
+        return cv2.GaussianBlur(roi, (15, 15), 0)
+    # INTER_AREA promedia bloques de píxeles sin aliasing ni destellos de brillo
+    small = cv2.resize(roi, (max(1, w // 4), max(1, h // 4)), interpolation=cv2.INTER_AREA)
+    blurred_small = cv2.GaussianBlur(small, (15, 15), 0)
+    return cv2.resize(blurred_small, (w, h), interpolation=cv2.INTER_LINEAR)
 
 def apply_pixelation(roi: np.ndarray, scale: float = 0.06) -> np.ndarray:
     h, w = roi.shape[:2]

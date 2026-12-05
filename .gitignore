@@ -70,3 +70,10 @@ node_modules/
 dist/
 build/
 .npm/
+
+datasets/
+runs/
+weights/*.pt
+weights/*.onnx
+weights/*.engine
+raw_videos/

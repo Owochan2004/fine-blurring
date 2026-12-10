@@ -1,9 +1,53 @@
 # streaming/buffer.py
-import time
 import struct
-import redis
-import numpy as np
+import time
 from typing import Optional, Tuple
+import numpy as np
+import redis
+
+_LUA_PUSH_FRAME = """
+local queue_key = KEYS[1]
+local frame_key = KEYS[2]
+local payload = ARGV[1]
+local ttl_ms = tonumber(ARGV[2])
+local max_cap = tonumber(ARGV[3])
+
+redis.call('PSETEX', frame_key, ttl_ms, payload)
+redis.call('RPUSH', queue_key, frame_key)
+redis.call('PEXPIRE', queue_key, ttl_ms * 2)
+
+local q_len = redis.call('LLEN', queue_key)
+local dropped = 0
+if q_len > max_cap then
+    local excess = q_len - max_cap
+    for i = 1, excess do
+        local old_key = redis.call('LPOP', queue_key)
+        if old_key then
+            redis.call('DEL', old_key)
+            dropped = dropped + 1
+        end
+    end
+end
+return dropped
+"""
+
+_LUA_POP_LATEST = """
+local queue_key = KEYS[1]
+local latest_key = redis.call('RPOP', queue_key)
+if not latest_key then
+    return nil
+end
+
+local stale = redis.call('LRANGE', queue_key, 0, -1)
+redis.call('DEL', queue_key)
+if #stale > 0 then
+    redis.call('DEL', unpack(stale))
+end
+
+local blob = redis.call('GET', latest_key)
+redis.call('DEL', latest_key)
+return blob
+"""
 
 
 class VolatileRingBuffer:
@@ -31,9 +75,11 @@ class VolatileRingBuffer:
             port=port,
             db=0,
             decode_responses=False,
-            protocol=2,  # Compatibilidad RESP2 con Redis 5.0.14 Windows
+            protocol=2,
         )
         self._verify_volatile_config()
+        self._push_script = self.client.register_script(_LUA_PUSH_FRAME)
+        self._pop_script = self.client.register_script(_LUA_POP_LATEST)
 
     def _verify_volatile_config(self):
         """Verifica conexión y fuerza modo estrictamente volátil en RAM (RNF-04)."""
@@ -49,48 +95,23 @@ class VolatileRingBuffer:
         h, w, c = frame.shape
         header = struct.pack("<IIIId", h, w, c, frame_id, capture_ts)
         frame_key = f"buffer:frame:{self.stream_id}:{frame_id}"
+        payload = header + memoryview(frame).tobytes()
 
-        pipe = self.client.pipeline(transaction=False)
-        pipe.psetex(frame_key, self.ttl_ms, header + memoryview(frame).tobytes())
-        pipe.rpush(self.queue_key, frame_key)
-        pipe.pexpire(self.queue_key, self.ttl_ms * 2)
-        pipe.llen(self.queue_key)
-        _, _, _, q_len = pipe.execute()
-
-        dropped = 0
-        if q_len > self.max_capacity:
-            excess = q_len - self.max_capacity
-            evict_pipe = self.client.pipeline(transaction=False)
-            for _ in range(excess):
-                evict_pipe.lpop(self.queue_key)
-            old_keys = [k for k in evict_pipe.execute() if k]
-            if old_keys:
-                self.client.delete(*old_keys)
-                dropped = len(old_keys)
-
+        dropped = int(
+            self._push_script(
+                keys=[self.queue_key, frame_key],
+                args=[payload, self.ttl_ms, self.max_capacity],
+            )
+        )
         t_enqueue_ms = (time.perf_counter() - t0) * 1000.0
         return t_enqueue_ms, dropped
 
     def pop_latest(self) -> Tuple[bool, Optional[np.ndarray], float, int]:
         """
-        Extrae el fotograma más reciente de la cola volátil y purga los rezagados
-        para evitar latencia acumulada (Algoritmo 1, línea 12).
+        Extrae atómicamente el fotograma más reciente y purga todos los rezagados
+        en un único viaje TCP para minimizar latencia end-to-end (Algoritmo 1).
         """
-        latest_key = self.client.rpop(self.queue_key)
-        if not latest_key:
-            return False, None, 0.0, -1
-
-        stale_keys = self.client.lrange(self.queue_key, 0, -1)
-        if stale_keys:
-            pipe = self.client.pipeline(transaction=False)
-            pipe.delete(self.queue_key)
-            pipe.delete(*stale_keys)
-            pipe.execute()
-
-        pipe = self.client.pipeline(transaction=True)
-        pipe.get(latest_key)
-        pipe.delete(latest_key)
-        raw_blob, _ = pipe.execute()
+        raw_blob = self._pop_script(keys=[self.queue_key])
         if not raw_blob or len(raw_blob) < 24:
             return False, None, 0.0, -1
 

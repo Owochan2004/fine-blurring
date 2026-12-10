@@ -3,8 +3,10 @@ import os
 os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = "rtsp_transport;tcp|fflags;nobuffer|flags;low_delay"
 
 import argparse
+from pathlib import Path
 import time
 import cv2
+import numpy as np
 import torch
 from config.policies import DEFAULT_POLICY
 from core.detector import InstanceSegmenter
@@ -14,17 +16,27 @@ from streaming.capture import RTSPCapture
 from streaming.publisher import RTSPPublisher
 
 CLASS_NAMES = {
-    0: "Personas/Rostros",
-    62: "Monitores/TV",
-    63: "Laptops",
-    67: "Celulares",
-    73: "Documentos/Libros",
+    0: "Pantallas (S-01)",
+    1: "Documentos (S-02)",
+    2: "Credenciales (S-03)",
+    3: "Rostros (S-04)",
 }
+
+
+def resolve_model_path(requested_path: str) -> str:
+    req = Path(requested_path)
+    if req.exists():
+        return str(req)
+    onnx_fallback = req.with_suffix(".onnx")
+    if onnx_fallback.exists():
+        print(f"[!] {req} no encontrado; usando respaldo ONNX: {onnx_fallback}")
+        return str(onnx_fallback)
+    return requested_path
 
 
 def draw_telemetry_hud(frame, t_e2e_ms, t_proc_ms, t_enq_ms, fps, policy, num_detections):
     overlay = frame.copy()
-    cv2.rectangle(overlay, (10, 10), (480, 205), (20, 20, 20), -1)
+    cv2.rectangle(overlay, (10, 10), (520, 205), (20, 20, 20), -1)
     cv2.addWeighted(overlay, 0.75, frame, 0.25, 0, frame)
 
     color_lat = (0, 255, 0) if t_e2e_ms <= 50.0 else (0, 0, 255)
@@ -66,13 +78,13 @@ def draw_telemetry_hud(frame, t_e2e_ms, t_proc_ms, t_enq_ms, fps, policy, num_de
         ", ".join(active_names) if active_names else "NINGUNA (Raw Stream)",
         (20, 165),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.46,
+        0.44,
         (100, 255, 100),
         1,
     )
     cv2.putText(
         frame,
-        "[1]Persona [2]Pantallas [3]Celular [4]Docs [F]Filtro [Q]Salir",
+        "[1]Pantallas [2]Docs [3]Credencial [4]Rostros [F]Filtro [Q]Salir",
         (20, 188),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.4,
@@ -92,13 +104,14 @@ def toggle_class(target_list, cls_ids):
 def run_rtsp_middleware(
     input_rtsp: str = "rtsp://localhost:8554/raw_cam01",
     output_rtsp: str = "rtsp://localhost:8554/anon_cam01",
-    model_path: str = "yolov8n-seg.pt",
+    model_path: str = "weights/best.engine",
     ffmpeg_bin: str = "ffmpeg",
     redis_host: str = "localhost",
     redis_port: int = 6379,
     preview: bool = True,
 ):
-    # Inicializar Frame Buffer Volátil en Redis (Componente C-02 / Tabla 22)
+    resolved_model = resolve_model_path(model_path)
+
     ring_buffer = None
     try:
         ring_buffer = VolatileRingBuffer(
@@ -129,14 +142,15 @@ def run_rtsp_middleware(
         capture.stop()
         return
 
-    segmenter = InstanceSegmenter(model_path=model_path)
+    segmenter = InstanceSegmenter(model_path=resolved_model)
     policy = DEFAULT_POLICY.copy()
-    policy["target_classes"] = list(DEFAULT_POLICY["target_classes"])
+    policy["target_classes"] = [0, 1, 2, 3]
 
     last_id = -1
     prev_time = time.perf_counter()
+    e2e_history, proc_history, enq_history, fps_history = [], [], [], []
 
-    print("[*] Middleware Privacy-by-Design operativo. Presiona Ctrl+C (o 'Q' en ventana preview) para detener.")
+    print(f"[*] Middleware activo con modelo '{resolved_model}'. Presiona Ctrl+C (o 'Q' en preview) para detener.")
 
     try:
         while True:
@@ -168,6 +182,12 @@ def run_rtsp_middleware(
             t_e2e_ms = (now - t_capture) * 1000.0
             t_enq_ms, dropped_total = capture.telemetry
 
+            if frame_id > 5:  # Descartar primeros 5 cuadros de warm-up
+                e2e_history.append(t_e2e_ms)
+                proc_history.append(t_proc_ms)
+                enq_history.append(t_enq_ms)
+                fps_history.append(fps)
+
             if preview:
                 draw_telemetry_hud(sanitized_frame, t_e2e_ms, t_proc_ms, t_enq_ms, fps, policy, len(boxes))
 
@@ -191,11 +211,11 @@ def run_rtsp_middleware(
                 elif key == ord("1"):
                     toggle_class(policy["target_classes"], [0])
                 elif key == ord("2"):
-                    toggle_class(policy["target_classes"], [62, 63])
+                    toggle_class(policy["target_classes"], [1])
                 elif key == ord("3"):
-                    toggle_class(policy["target_classes"], [67])
+                    toggle_class(policy["target_classes"], [2])
                 elif key == ord("4"):
-                    toggle_class(policy["target_classes"], [73])
+                    toggle_class(policy["target_classes"], [3])
 
     except KeyboardInterrupt:
         print("\n[*] Deteniendo middleware por interrupción de usuario...")
@@ -205,12 +225,24 @@ def run_rtsp_middleware(
         if preview:
             cv2.destroyAllWindows()
 
+        if e2e_history:
+            arr_e2e = np.array(e2e_history)
+            arr_proc = np.array(proc_history)
+            arr_enq = np.array(enq_history)
+            arr_fps = np.array(fps_history)
+            sla_pct = float(np.mean(arr_e2e <= 50.0) * 100.0)
+            print(f"\n=== RESUMEN TELEMETRÍA END-TO-END ({len(e2e_history)} cuadros) ===")
+            print(f"  T_enq  (Redis)   : {arr_enq.mean():.2f} ms (P95: {np.percentile(arr_enq, 95):.2f} ms)")
+            print(f"  T_proc (TRT+Mask): {arr_proc.mean():.2f} ms (P95: {np.percentile(arr_proc, 95):.2f} ms)")
+            print(f"  T_e2e  Total     : {arr_e2e.mean():.2f} ms (P95: {np.percentile(arr_e2e, 95):.2f} ms)")
+            print(f"  Fluidez Media    : {arr_fps.mean():.1f} FPS | Cumplimiento SLA <=50ms: {sla_pct:.1f}%")
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Middleware de Sanitización Visual RTSP")
     parser.add_argument("--in-rtsp", default="rtsp://localhost:8554/raw_cam01", help="URL RTSP de entrada")
     parser.add_argument("--out-rtsp", default="rtsp://localhost:8554/anon_cam01", help="URL RTSP de salida")
-    parser.add_argument("--model", default="yolov8n-seg.pt", help="Ruta al modelo YOLOv8-seg")
+    parser.add_argument("--model", default="weights/best.engine", help="Ruta al motor TensorRT/ONNX/PT")
     parser.add_argument("--ffmpeg", default="ffmpeg", help="Ruta al ejecutable ffmpeg")
     parser.add_argument("--redis-host", default="localhost", help="Host de Redis")
     parser.add_argument("--redis-port", type=int, default=6379, help="Puerto de Redis")

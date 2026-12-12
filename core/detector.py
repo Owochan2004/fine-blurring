@@ -53,9 +53,12 @@ class InstanceSegmenter:
         conf_thresh: float = 0.34,
         iou_thresh: float = 0.65,
     ) -> tuple[list[tuple[int, int, int, int]], list[np.ndarray]]:
-        if target_classes is not None and len(target_classes) == 0:
-            self._tracks.clear()
-            return [], []
+        if target_classes is not None:
+            if len(target_classes) == 0:
+                self._tracks.clear()
+                return [], []
+            # Purgar al instante clases desactivadas por hot-reload (RF-06 / CU-01)
+            self._tracks = [tr for tr in self._tracks if tr.cls_id in target_classes]
 
         class_thresholds: dict[int, float] = DEFAULT_POLICY.get("class_thresholds", {})
         class_holds: dict[int, int] = DEFAULT_POLICY.get("class_hold_frames", {})
@@ -101,8 +104,6 @@ class InstanceSegmenter:
 
         matched_track_indices = set()
         updated_tracks: list[_TrackedMask] = []
-
-        # Permitir emparejamiento cruzado entre rectángulos de mano (screen=0 y credential=2)
         handheld_group = {0, 2}
 
         for cid, cval, box, mask_bin in current_detections:
@@ -125,7 +126,6 @@ class InstanceSegmenter:
                 tr = self._tracks[best_idx]
                 if cval >= base_th * hyst_ratio:
                     matched_track_indices.add(best_idx)
-                    # Mantener clase previa si la nueva no la supera por margen claro (evita parpadeo card<->screen)
                     locked_cls = cid if (cid == tr.cls_id or cval > tr.conf + 0.15) else tr.cls_id
                     hold_ttl = int(class_holds.get(locked_cls, 5))
                     updated_tracks.append(

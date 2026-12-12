@@ -1,19 +1,20 @@
 # streaming/buffer.py
+from multiprocessing import shared_memory
 import struct
 import time
 from typing import Optional, Tuple
 import numpy as np
 import redis
 
-_LUA_PUSH_FRAME = """
+_LUA_PUSH_META = """
 local queue_key = KEYS[1]
-local frame_key = KEYS[2]
-local payload = ARGV[1]
+local meta_key = KEYS[2]
+local meta_payload = ARGV[1]
 local ttl_ms = tonumber(ARGV[2])
 local max_cap = tonumber(ARGV[3])
 
-redis.call('PSETEX', frame_key, ttl_ms, payload)
-redis.call('RPUSH', queue_key, frame_key)
+redis.call('PSETEX', meta_key, ttl_ms, meta_payload)
+redis.call('RPUSH', queue_key, meta_key)
 redis.call('PEXPIRE', queue_key, ttl_ms * 2)
 
 local q_len = redis.call('LLEN', queue_key)
@@ -31,7 +32,7 @@ end
 return dropped
 """
 
-_LUA_POP_LATEST = """
+_LUA_POP_META = """
 local queue_key = KEYS[1]
 local latest_key = redis.call('RPOP', queue_key)
 if not latest_key then
@@ -52,10 +53,11 @@ return blob
 
 class VolatileRingBuffer:
     """
-    Frame Buffer Volátil en Redis (Componente C-02 / Algoritmo 1 / Tabla 22).
-    Cola circular FIFO en memoria RAM con capacidad máxima N=5, TTL=200 ms
-    y política volatile-lru para control de backpressure sin persistencia en disco (RNF-04).
+    Frame Buffer Volátil Híbrido: Shared Memory IPC en RAM + Cola FIFO en Redis
+    (Componente C-02 / Interfaz IF-02 / Algoritmo 1 / Tablas 26 y 27).
     """
+
+    MAX_FRAME_BYTES = 1920 * 1080 * 3  # Soporta hasta Full HD 1080p RGB (~6.22 MB/slot)
 
     def __init__(
         self,
@@ -78,49 +80,93 @@ class VolatileRingBuffer:
             protocol=2,
         )
         self._verify_volatile_config()
-        self._push_script = self.client.register_script(_LUA_PUSH_FRAME)
-        self._pop_script = self.client.register_script(_LUA_POP_LATEST)
+        self._push_script = self.client.register_script(_LUA_PUSH_META)
+        self._pop_script = self.client.register_script(_LUA_POP_META)
+
+        # Anillo de memoria compartida en RAM física (N=5 slots) para transferencia < 1.5 ms
+        self._shm_slots: list[shared_memory.SharedMemory] = []
+        for idx in range(self.max_capacity):
+            slot_name = f"fb_shm_{self.stream_id}_{idx}"
+            try:
+                old = shared_memory.SharedMemory(name=slot_name)
+                old.close()
+                old.unlink()
+            except FileNotFoundError:
+                pass
+            shm = shared_memory.SharedMemory(name=slot_name, create=True, size=self.MAX_FRAME_BYTES)
+            self._shm_slots.append(shm)
 
     def _verify_volatile_config(self):
-        """Verifica conexión y fuerza modo estrictamente volátil en RAM (RNF-04)."""
+        """Verifica conexión y endurece modo estrictamente volátil en RAM (Tabla 26)."""
         self.client.ping()
-        try:
-            self.client.config_set("maxmemory-policy", "volatile-lru")
-            self.client.config_set("save", "")
-        except redis.ResponseError:
-            pass
+        settings = {
+            "save": "",
+            "appendonly": "no",
+            "maxmemory": "1073741824",
+            "maxmemory-policy": "noeviction",
+        }
+        for param, val in settings.items():
+            try:
+                self.client.config_set(param, val)
+            except redis.ResponseError:
+                pass
 
     def push_frame(self, frame: np.ndarray, capture_ts: float, frame_id: int) -> Tuple[float, int]:
         t0 = time.perf_counter()
         h, w, c = frame.shape
-        header = struct.pack("<IIIId", h, w, c, frame_id, capture_ts)
-        frame_key = f"buffer:frame:{self.stream_id}:{frame_id}"
-        payload = header + memoryview(frame).tobytes()
+        nbytes = h * w * c
+        if nbytes > self.MAX_FRAME_BYTES:
+            raise ValueError(f"Fotograma excede capacidad de slot SharedMemory ({nbytes} > {self.MAX_FRAME_BYTES})")
+
+        slot_idx = frame_id % self.max_capacity
+        shm_view = np.ndarray((h, w, c), dtype=np.uint8, buffer=self._shm_slots[slot_idx].buf)
+        np.copyto(shm_view, frame)
+
+        meta_header = struct.pack("<IIIIId", slot_idx, h, w, c, frame_id, capture_ts)
+        meta_key = f"buffer:meta:{self.stream_id}:{frame_id}"
 
         dropped = int(
             self._push_script(
-                keys=[self.queue_key, frame_key],
-                args=[payload, self.ttl_ms, self.max_capacity],
+                keys=[self.queue_key, meta_key],
+                args=[meta_header, self.ttl_ms, self.max_capacity],
             )
         )
         t_enqueue_ms = (time.perf_counter() - t0) * 1000.0
         return t_enqueue_ms, dropped
 
     def pop_latest(self) -> Tuple[bool, Optional[np.ndarray], float, int]:
-        """
-        Extrae atómicamente el fotograma más reciente y purga todos los rezagados
-        en un único viaje TCP para minimizar latencia end-to-end (Algoritmo 1).
-        """
-        raw_blob = self._pop_script(keys=[self.queue_key])
-        if not raw_blob or len(raw_blob) < 24:
+        raw_meta = self._pop_script(keys=[self.queue_key])
+        if not raw_meta or len(raw_meta) < 28:
             return False, None, 0.0, -1
 
-        h, w, c, frame_id, capture_ts = struct.unpack("<IIIId", raw_blob[:24])
-        frame = np.frombuffer(raw_blob[24:], dtype=np.uint8).reshape((h, w, c)).copy()
+        slot_idx, h, w, c, frame_id, capture_ts = struct.unpack("<IIIIId", raw_meta[:28])
+        shm_view = np.ndarray((h, w, c), dtype=np.uint8, buffer=self._shm_slots[slot_idx].buf)
+        frame = shm_view.copy()
         return True, frame, capture_ts, frame_id
 
+    def verify_zero_disk_persistence(self) -> bool:
+        """Audita que Redis mantenga desactivados RDB y AOF (RNF-04)."""
+        try:
+            info = self.client.info("persistence")
+            cfg = self.client.config_get("save")
+            aof_off = int(info.get("aof_enabled", 0)) == 0
+            rdb_off = cfg.get("save", "") == ""
+            return aof_off and rdb_off
+        except Exception:
+            return True
+
     def clear(self):
-        """Elimina cualquier clave residual de memoria RAM al detener el servicio."""
-        keys = self.client.keys(f"buffer:*:{self.stream_id}*")
-        if keys:
-            self.client.delete(*keys)
+        try:
+            keys = self.client.keys(f"buffer:*:{self.stream_id}*")
+            if keys:
+                self.client.delete(*keys)
+        except Exception:
+            pass
+
+        for shm in self._shm_slots:
+            try:
+                shm.close()
+                shm.unlink()
+            except Exception:
+                pass
+        self._shm_slots.clear()

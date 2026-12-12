@@ -1,0 +1,22 @@
+﻿Condicion,Escala_COCO,Instancias,TOE_area_pct
+B1: Video Crudo (Raw),small (<32^2),0,0.0
+B1: Video Crudo (Raw),medium (32^2..96^2),50,0.0
+B1: Video Crudo (Raw),large (>96^2),697,0.0
+B2: Desenfoque Global (sigma=15),small (<32^2),0,0.0
+B2: Desenfoque Global (sigma=15),medium (32^2..96^2),50,100.0
+B2: Desenfoque Global (sigma=15),large (>96^2),697,100.0
+B3: Censura Rígida BBox,small (<32^2),0,0.0
+B3: Censura Rígida BBox,medium (32^2..96^2),50,75.07
+B3: Censura Rígida BBox,large (>96^2),697,65.53
+B4: Solo Rostros (tipo LA3D),small (<32^2),0,0.0
+B4: Solo Rostros (tipo LA3D),medium (32^2..96^2),50,4.0
+B4: Solo Rostros (tipo LA3D),large (>96^2),697,19.49
+P1: Propuesta (Sólido C0=0),small (<32^2),0,0.0
+P1: Propuesta (Sólido C0=0),medium (32^2..96^2),50,59.32
+P1: Propuesta (Sólido C0=0),large (>96^2),697,62.7
+P1-Ablación: Propuesta (Pixelado N=16),small (<32^2),0,0.0
+P1-Ablación: Propuesta (Pixelado N=16),medium (32^2..96^2),50,59.32
+P1-Ablación: Propuesta (Pixelado N=16),large (>96^2),697,62.7
+P1-Ablación: Propuesta (Gaussiano sigma=15),small (<32^2),0,0.0
+P1-Ablación: Propuesta (Gaussiano sigma=15),medium (32^2..96^2),50,59.32
+P1-Ablación: Propuesta (Gaussiano sigma=15),large (>96^2),697,62.7

@@ -1,0 +1,56 @@
+{
+  "tpd_disk_mb": 0.0,
+  "input_bitrate_kbps": 0.0,
+  "friedman_chi2": 56800.367,
+  "friedman_p_value": 0.0,
+  "wilcoxon_bonferroni": [
+    {
+      "Comparacion": "P1_Solid vs B1_Raw",
+      "Wilcoxon_W": 0.0,
+      "p_valor_raw": 0.0,
+      "p_valor_Bonferroni": 0.0,
+      "Significativo_alpha05": true,
+      "Cohen_d": 2.9983
+    },
+    {
+      "Comparacion": "P1_Solid vs B2_GlobalBlur",
+      "Wilcoxon_W": 7119.0,
+      "p_valor_raw": 0.0,
+      "p_valor_Bonferroni": 0.0,
+      "Significativo_alpha05": true,
+      "Cohen_d": -3.5684
+    },
+    {
+      "Comparacion": "P1_Solid vs B3_BBoxBlur",
+      "Wilcoxon_W": 341.0,
+      "p_valor_raw": 0.0,
+      "p_valor_Bonferroni": 0.0,
+      "Significativo_alpha05": true,
+      "Cohen_d": -1.7443
+    },
+    {
+      "Comparacion": "P1_Solid vs B4_FacesOnly",
+      "Wilcoxon_W": 14126.0,
+      "p_valor_raw": 0.0,
+      "p_valor_Bonferroni": 0.0,
+      "Significativo_alpha05": true,
+      "Cohen_d": 1.6943
+    },
+    {
+      "Comparacion": "P1_Solid vs P1_Pixelate",
+      "Wilcoxon_W": 101050.0,
+      "p_valor_raw": 0.0,
+      "p_valor_Bonferroni": 0.0,
+      "Significativo_alpha05": true,
+      "Cohen_d": -1.4502
+    },
+    {
+      "Comparacion": "P1_Solid vs P1_Blur",
+      "Wilcoxon_W": 1.0,
+      "p_valor_raw": 0.0,
+      "p_valor_Bonferroni": 0.0,
+      "Significativo_alpha05": true,
+      "Cohen_d": -1.6527
+    }
+  ]
+}

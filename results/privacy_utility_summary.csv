@@ -1,0 +1,8 @@
+﻿Condicion,ID,TOE_area_pct,ELF_pct,FLR_pct,TLR_OCR_pct,CER_OCR,mAP_downstream,Delta_mAP_pct,mIoU_downstream,TOE_S01_Pantallas,TOE_S02_Documentos,TOE_S03_Credenciales,TOE_S04_Rostros
+B1: Video Crudo (Raw),B1_Raw,0.0,100.0,100.0,100.0,0.0,1.0,0.0,1.0,0.0,0.0,0.0,0.0
+B2: Desenfoque Global (sigma=15),B2_GlobalBlur,100.0,0.0,0.0,0.12,0.9988,0.584,41.6,0.5488,100.0,100.0,100.0,100.0
+B3: Censura Rígida BBox,B3_BBoxBlur,66.17,43.37,51.37,1.24,0.9198,0.7284,27.16,0.8328,72.78,58.7,64.99,65.69
+B4: Solo Rostros (tipo LA3D),B4_FacesOnly,18.45,89.83,88.52,100.0,0.0,0.9393,6.07,0.9877,0.0,0.0,0.0,63.53
+P1: Propuesta (Sólido C0=0),P1_Solid,62.48,58.1,58.47,1.35,0.9011,0.8025,19.75,0.8315,71.96,50.39,59.78,63.53
+P1-Ablación: Propuesta (Pixelado N=16),P1_Pixelate,62.48,58.1,58.47,1.27,0.9005,0.8557,14.43,0.8334,71.96,50.39,59.78,63.53
+P1-Ablación: Propuesta (Gaussiano sigma=15),P1_Blur,62.48,58.1,58.47,1.18,0.922,0.7083,29.17,0.8407,71.96,50.39,59.78,63.53

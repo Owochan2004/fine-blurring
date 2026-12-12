@@ -1,0 +1,7 @@
+﻿Comparacion,Wilcoxon_W,p_valor_raw,p_valor_Bonferroni,Significativo_alpha05,Cohen_d
+P1_Solid vs B1_Raw,0.0,0.0,0.0,True,2.9983
+P1_Solid vs B2_GlobalBlur,7119.0,0.0,0.0,True,-3.5684
+P1_Solid vs B3_BBoxBlur,341.0,0.0,0.0,True,-1.7443
+P1_Solid vs B4_FacesOnly,14126.0,0.0,0.0,True,1.6943
+P1_Solid vs P1_Pixelate,101050.0,0.0,0.0,True,-1.4502
+P1_Solid vs P1_Blur,1.0,0.0,0.0,True,-1.6527

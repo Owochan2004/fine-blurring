@@ -1,0 +1,66 @@
+{
+  "arcface_pack": "buffalo_l",
+  "tau_calibrated": 0.35,
+  "results": [
+    {
+      "Condicion": "B1_Raw",
+      "Sondas_M": 120,
+      "Identidades_Nid": 30,
+      "Rostros_Detectables_ArcFace": 120,
+      "Similitud_Coseno_Media": 0.6413,
+      "TAR_at_FAR_1e4_pct": 98.33,
+      "Rank1_pct": 100.0,
+      "Umbral_Azar_1_Nid_pct": 3.33
+    },
+    {
+      "Condicion": "B2_GlobalBlur",
+      "Sondas_M": 120,
+      "Identidades_Nid": 30,
+      "Rostros_Detectables_ArcFace": 1,
+      "Similitud_Coseno_Media": 0.0008,
+      "TAR_at_FAR_1e4_pct": 0.0,
+      "Rank1_pct": 0.0,
+      "Umbral_Azar_1_Nid_pct": 3.33
+    },
+    {
+      "Condicion": "B3_BBoxBlur",
+      "Sondas_M": 120,
+      "Identidades_Nid": 30,
+      "Rostros_Detectables_ArcFace": 1,
+      "Similitud_Coseno_Media": 0.005,
+      "TAR_at_FAR_1e4_pct": 0.83,
+      "Rank1_pct": 0.83,
+      "Umbral_Azar_1_Nid_pct": 3.33
+    },
+    {
+      "Condicion": "P1_Solid",
+      "Sondas_M": 120,
+      "Identidades_Nid": 30,
+      "Rostros_Detectables_ArcFace": 1,
+      "Similitud_Coseno_Media": 0.005,
+      "TAR_at_FAR_1e4_pct": 0.83,
+      "Rank1_pct": 0.83,
+      "Umbral_Azar_1_Nid_pct": 3.33
+    },
+    {
+      "Condicion": "P1_Pixelate",
+      "Sondas_M": 120,
+      "Identidades_Nid": 30,
+      "Rostros_Detectables_ArcFace": 1,
+      "Similitud_Coseno_Media": 0.005,
+      "TAR_at_FAR_1e4_pct": 0.83,
+      "Rank1_pct": 0.83,
+      "Umbral_Azar_1_Nid_pct": 3.33
+    },
+    {
+      "Condicion": "P1_Blur",
+      "Sondas_M": 120,
+      "Identidades_Nid": 30,
+      "Rostros_Detectables_ArcFace": 1,
+      "Similitud_Coseno_Media": 0.005,
+      "TAR_at_FAR_1e4_pct": 0.83,
+      "Rank1_pct": 0.83,
+      "Umbral_Azar_1_Nid_pct": 3.33
+    }
+  ]
+}

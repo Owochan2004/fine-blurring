@@ -1,123 +1,156 @@
-Tienes razón: ese `README.md` quedó con los 3 terminales del Hito 1 antes de integrar Redis. Aquí tienes la versión actualizada incorporando **Redis (`redis.conf` + `bin\redis\`) como Terminal 1**, actualizando la descripción de `streaming/buffer.py` y conservando tu comando con `--model weights\best.engine`:
-
-```markdown
 # Privacy-Preserving Vision Middleware (Fog / On-Premises Node)
 
-Sistema de software desacoplado para mitigar la fuga de privacidad visual en flujos de video analítica organizacional mediante segmentación de instancias y procesamiento local en memoria intermedia.
+# Middleware local para protección de privacidad visual en video. El sistema recibe un flujo RTSP, detecta y enmascara regiones sensibles y publica el resultado en otro flujo RTSP.
 
----
+## Funcionalidades
 
-## 📌 Descripción del Proyecto
+- Segmentación de pantallas, documentos, credenciales y rostros mediante un modelo YOLO.
+- Enmascaramiento configurable: sólido, pixelado o desenfoque.
+- Ingesta y publicación RTSP con MediaMTX y FFmpeg.
+- Buffer temporal basado en memoria compartida y Redis (hasta 5 fotogramas, TTL de 200 ms).
+- API REST para consultar telemetría y actualizar políticas durante la ejecución.
 
-Este proyecto forma parte de la tesis de pregrado en la **Escuela Profesional de Ingeniería de Software de la Facultad de Ingeniería de Sistemas e Informática (FISI) - Universidad Nacional Mayor de San Marcos (UNMSM)**.
+## Flujo del sistema
 
-El sistema opera bajo una arquitectura de **Proxy Inverso / Gateway Interceptor de Video** desplegado en un nodo local (*On-Premises / Fog Computing Node*). Intercepta flujos de video RTSP continuos, aísla fotogramas en memoria volátil efímera (cero persistencia en disco), aplica segmentación de instancias con **YOLOv8-seg** para identificar entidades semánticas sensibles (pantallas, documentos, credenciales y personas/rostros) y ejecuta enmascaramiento dinámico selectivo antes de retransmitir el flujo sanitizado hacia motores de analítica comercial (ej. IncoreSoft VEZHA) y clientes VMS de terceros (ej. Nx Witness).
+```text
+Cámara o FFmpeg -> MediaMTX (raw_cam01) -> pipeline de visión
+                -> MediaMTX (anon_cam01) -> cliente RTSP / VMS
+```
 
----
+El pipeline captura el flujo de entrada, procesa los fotogramas y publica la salida anonimizada. Redis se utiliza para el buffer temporal y la comunicación de políticas; la API expone el estado de salud, las políticas activas y la telemetría.
 
-## 🚀 Características Principales
+## Tecnologías
 
-- **Principio de Cero Persistencia (`RNF-04`):** Procesamiento restringido a memoria RAM/VRAM efímera; los fotogramas crudos nunca se escriben en almacenamiento secundario (HDD/SSD).
-- **Segmentación de Instancias Consciente del Contenido (`RF-03`):** Detección y generación de máscaras binarias a nivel de píxel sobre regiones de interés (ROI) sensibles.
-- **Enmascaramiento Selectivo Destructivo (`RF-04`):** Fusión matricial selectiva que destruye la información confidencial mediante difuminado o pixelado adaptativo, preservando la geometría y nitidez del fondo neutral.
-- **Baja Latencia y Alta Fluidez (`RNF-01`, `RNF-02`):** Diseñado para operar con un presupuesto temporal extremo a extremo $T_{e2e} \le 50\text{ ms}$ y tasas sostenidas $\ge 25\text{ FPS}$.
-- **Interoperabilidad Desacoplada (`RNF-06`):** Reemisión en flujo estándar RTSP (H.264) mediante **MediaMTX** sin modificar cámaras IP ni plataformas VMS existentes.
+- Python 3.10 o superior
+- PyTorch y Ultralytics YOLO
+- OpenCV y NumPy
+- Redis
+- FastAPI y Uvicorn
+- MediaMTX y FFmpeg
+- CUDA / TensorRT para aceleración NVIDIA (opcional según el modelo y el hardware)
 
----
-
-## 🛠️ Stack Tecnológico
-
-- **Lenguaje:** Python 3.10+
-- **Motor de Visión Computacional:** YOLOv8-seg (Ultralytics) acelerado con CUDA / NVIDIA TensorRT (FP16)
-- **Procesamiento Matricial:** OpenCV, NumPy
-- **Buffer Volátil & IPC:** Redis (`volatile-lru`, `N=5`, `TTL=200ms`) en RAM
-- **Servidor de Streaming RTSP:** MediaMTX + FFmpeg (`h264_nvenc` / `libx264`)
-- **Backend de Control:** FastAPI
-- **Frontend Dashboard:** React.js + Vite + Tailwind CSS
-
----
-
-## 📁 Estructura del Repositorio
+## Estructura del repositorio
 
 ```text
 fine-blurring/
-├── config/
-│   └── policies.py        # Definición de políticas de censura y clases sensibles
-├── core/
-│   ├── detector.py        # Motor de segmentación de instancias (YOLOv8-seg / TensorRT)
-│   ├── masker.py          # Algoritmo de enmascaramiento y fusión matricial in-memory
-│   └── pipeline.py        # Orquestador del pipeline RTSP y telemetría en tiempo real
-├── streaming/
-│   ├── capture.py         # Ingesta RTSP asíncrona en RAM (IF-01 -> IF-02)
-│   ├── buffer.py          # Cola circular volátil FIFO en Redis (N=5, TTL=200ms, volatile-lru)
-│   └── publisher.py       # Publicador RTSP/H.264 hacia MediaMTX (IF-06)
-├── api/                   # Endpoints REST para gestión de políticas y telemetría
-├── web/                   # Dashboard web administrativo (React.js)
-├── bin/                   # Binarios portables locales (mediamtx.exe, ffmpeg.exe, redis/)
-├── mediamtx.yml           # Configuración del broker RTSP de baja latencia
-├── redis.conf             # Configuración de Redis volátil sin persistencia en disco (RNF-04)
-├── .gitignore
-├── requirements.txt
-└── README.md
-
+├── api/             # API REST de políticas y telemetría
+├── config/          # Política de enmascaramiento predeterminada
+├── core/            # Pipeline, detección, segmentación, máscara y entrenamiento
+├── evaluation/      # Evaluación de privacidad, rendimiento y métricas
+├── results/         # Resultados y tablas de evaluación
+├── scripts/         # Utilidades de datasets, laboratorio y preparación de datos
+├── streaming/       # Captura RTSP, buffer volátil y publicación
+├── mediamtx.yml     # Configuración del servidor RTSP
+├── redis.conf       # Configuración de Redis
+└── requirements.txt # Dependencias de Python
 ```
 
----
+Los ejecutables de `bin/`, los pesos de `weights/` y los datasets son recursos locales y no están incluidos en el repositorio.
 
-## ⚙️ Instalación y Ejecución Local (Windows + GPU NVIDIA)
+## Requisitos previos
 
-### 1. Configurar entorno Python y PyTorch CUDA
+- Windows con PowerShell para los comandos de ejecución indicados abajo.
+- Python 3.10 o superior.
+- Una GPU NVIDIA y una instalación compatible de CUDA si se utilizará aceleración GPU.
+- Un modelo disponible en `weights\best.engine` (o su respaldo ONNX).
+- MediaMTX, FFmpeg y Redis instalados localmente en las rutas indicadas en la sección de terminales.
+- Una cámara DirectShow con el nombre configurado en el comando de FFmpeg, o adaptar ese dispositivo a la cámara local.
+
+## Instalación
+
+Desde la raíz del repositorio, crea y activa el entorno virtual. Para una instalación CUDA como la del comando, instala PyTorch antes de las dependencias del proyecto:
 
 ```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install --upgrade pip
-pip install torch torchvision --index-url [https://download.pytorch.org/whl/cu124](https://download.pytorch.org/whl/cu124)
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
-
 ```
 
-### 2. Binarios externos requeridos en `bin/`
+Coloca los ejecutables externos en `bin/`:
 
-Colocar en la carpeta `bin/` (ignorada por Git):
+```text
+bin/
+├── ffmpeg.exe
+├── mediamtx.exe
+└── redis/
+    └── redis-server.exe
+```
 
-* `mediamtx.exe` (MediaMTX v1.21+)
-* `ffmpeg.exe` (FFmpeg essentials con soporte `h264_nvenc`)
-* `redis\redis-server.exe` (Redis portable para Windows)
+Usa una compilación de FFmpeg con soporte `h264_nvenc` para el comando de captura de ejemplo. Asegúrate también de que el modelo exista en `weights\best.engine`.
 
-### 3. Ejecutar el Pipeline RTSP End-to-End (4 terminales)
+## Ejecución del pipeline (4 terminales)
 
-**Terminal 1 — Iniciar Frame Buffer Volátil (Redis en RAM, cero persistencia):**
+Abre cuatro terminales PowerShell en la raíz del repositorio y ejecuta los comandos en este orden. Mantén las primeras tres terminales abiertas mientras corre la cuarta.
+
+### Terminal 1 — Redis (buffer temporal)
 
 ```powershell
 .\bin\redis\redis-server.exe .\redis.conf
-
 ```
 
-**Terminal 2 — Iniciar Broker RTSP (MediaMTX):**
+### Terminal 2 — MediaMTX (broker RTSP)
 
 ```powershell
 .\bin\mediamtx.exe
-
 ```
 
-**Terminal 3 — Simular cámara IP hacia el canal de ingesta (`raw_cam01`):**
+### Terminal 3 — Cámara hacia el flujo de entrada `raw_cam01`
 
 ```powershell
 .\bin\ffmpeg.exe -f dshow -rtbufsize 100M -video_size 1280x720 -framerate 30 -i video="ACER HD User Facing" -c:v h264_nvenc -preset p1 -tune ull -bf 0 -g 15 -pix_fmt yuv420p -f rtsp -rtsp_transport tcp rtsp://localhost:8554/raw_cam01
-
 ```
 
-**Terminal 4 — Iniciar Middleware de Sanitización (`anon_cam01`):**
+### Terminal 4 — Middleware de sanitización
+
+Modo servicio sin ventana de vista previa:
 
 ```powershell
-# Modo servicio (baja latencia, sin ventana GUI):
 python -m core.pipeline --model weights\best.engine --ffmpeg .\bin\ffmpeg.exe --no-preview
-
-# Modo demostración interactiva (con HUD y hot-reload por teclado):
-python -m core.pipeline --model weights\best.engine --ffmpeg .\bin\ffmpeg.exe
-
 ```
+
+Modo interactivo con vista previa:
+
+```powershell
+python -m core.pipeline --model weights\best.engine --ffmpeg .\bin\ffmpeg.exe
+```
+
+El modo interactivo permite cambiar las clases y el filtro desde el teclado. La salida anonimizada queda disponible en `rtsp://localhost:8554/anon_cam01`.
+
+## API y opciones
+
+Con el API habilitado (por defecto), el pipeline escucha en `http://localhost:8000`:
+
+| Método | Ruta | Uso |
+|---|---|---|
+| `GET` | `/api/health` | Estado del servicio |
+| `GET` | `/api/policy` | Consultar la política activa |
+| `POST` | `/api/policy` | Actualizar clases y filtro |
+| `GET` | `/api/telemetry` | Consultar métricas del pipeline |
+
+Opciones disponibles del pipeline:
+
+- `--in-rtsp` y `--out-rtsp`: cambiar las URLs de entrada y salida.
+- `--redis-host` y `--redis-port`: configurar la conexión a Redis.
+- `--api-port` o `--no-api`: configurar o desactivar la API.
+- `--no-preview`: ejecutar sin ventana de vista previa.
+- `--max-frames N`: detenerse tras procesar `N` fotogramas.
+- `--save-telemetry-json RUTA`: guardar telemetría en un archivo JSON.
+
+## Entrenamiento y evaluación
+
+El entrenamiento definido por el proyecto se ejecuta con:
+
+```powershell
+python -m core.train
+```
+
+Requiere que el dataset de segmentación esté preparado en `datasets/privacy_seg/`, incluido `dataset.yaml`. Los módulos de `evaluation/` permiten evaluar privacidad, OCR, rendimiento y resultados biométricos; los archivos generados y tablas disponibles se encuentran en `results/`.
+
+## Consideraciones de privacidad
+
+El buffer está diseñado para mantener los fotogramas en memoria temporal y la configuración del proyecto busca evitar la persistencia de datos de video. Revisa la configuración local de Redis, FFmpeg y cualquier telemetría habilitada antes de desplegar el sistema en un entorno real.
 
 
 ```
